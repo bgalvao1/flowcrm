@@ -19,7 +19,7 @@ export default function DefinirSenha() {
     if (senha !== confirmar) { setErro('As senhas não coincidem.'); return }
     if (senha.length < 8) { setErro('A senha deve ter ao menos 8 caracteres.'); return }
     setLoading(true)
-    const r = await api.post('/api/auth/definir-senha', { email, code, password: senha }, { auth: false })
+    const r = await api.post('/api/auth/definir-senha', { email: email.trim(), code: code.trim(), password: senha }, { auth: false })
     setLoading(false)
     if (r.error) { setErro(r.error.message || 'Não foi possível definir a senha.'); return }
     setOk(true)

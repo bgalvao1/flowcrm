@@ -117,7 +117,7 @@ export async function definirSenhaInicial(request, env) {
   if (!env.BOOTSTRAP_CODE) throw new ErroApi('Ativação não configurada no servidor', 'CONFIG', 503)
   const c = await request.json().catch(() => ({}))
   const email = String(c.email || '').trim().toLowerCase()
-  if (!iguais(String(c.code || ''), String(env.BOOTSTRAP_CODE))) throw new ErroApi('Código de ativação inválido', 'CODIGO', 403)
+  if (!iguais(String(c.code || '').trim(), String(env.BOOTSTRAP_CODE).trim())) throw new ErroApi('Código de ativação inválido', 'CODIGO', 403)
   validarSenhaNova(c.password)
   const u = await env.DB.prepare("SELECT id FROM usuarios WHERE email = ? AND papel = 'admin' AND senha_hash IS NULL").bind(email).first()
   if (!u) throw new ErroApi('Conta não encontrada ou já ativada', 'CODIGO', 403)
