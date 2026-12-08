@@ -1,0 +1,38 @@
+name: Deploy Cloudflare
+
+on:
+  push:
+    branches: [cloudflare-migracao]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Publicar Worker + site
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+          secrets: |
+            JWT_SECRET
+            BOOTSTRAP_CODE
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          BOOTSTRAP_CODE: ${{ secrets.BOOTSTRAP_CODE }}

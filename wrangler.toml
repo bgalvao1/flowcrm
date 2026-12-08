@@ -1,0 +1,24 @@
+name = "flowcrm"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Site (build do Vite) servido pela própria Cloudflare. Só /api/* roda o Worker.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "flowcrm"
+database_id = "8036fe29-d49d-4448-86e3-afcf6b72e746"
+
+[vars]
+# Plano gratuito tem 10 ms de CPU por requisição. Se o login der "Error 1102",
+# diminua este número (cada hash guarda o seu) ou use o plano Workers Paid.
+PBKDF2_ITER = "100000"
+
+# Segredos (NUNCA colocar aqui): JWT_SECRET, BOOTSTRAP_CODE, RESEND_API_KEY.
+# Eles são enviados pelo GitHub Actions (ver .github/workflows/deploy-cloudflare.yml).

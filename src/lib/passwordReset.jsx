@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react'
 
-const FN_BASE = 'https://zsqsmgewvyxbtahqnigk.supabase.co/functions/v1'
-const EDGE_URL = `${FN_BASE}/send-reset-email`
-const RESET_URL = `${FN_BASE}/reset-password`
+const EDGE_URL = '/api/auth/esqueci-senha'
+const RESET_URL = '/api/auth/redefinir-senha'
 
 // Chama a Edge Function de redefinição (validação e troca de senha ficam no servidor)
 async function chamarReset(body) {
@@ -13,7 +12,7 @@ async function chamarReset(body) {
   })
   let json = {}
   try { json = await res.json() } catch { /* ignora */ }
-  return { ok: res.ok, ...json }
+  return { ok: res.ok, ...(json.data || {}), error: json.error?.message }
 }
 
 // ── Solicitar reset ───────────────────────────────────────
@@ -128,7 +127,7 @@ export function RedefinirSenha({ tabela, onConcluido, tema = 'dark' }) {
     e.preventDefault()
     setErro('')
     if (novaSenha !== confirmar) { setErro('As senhas não coincidem.'); return }
-    if (novaSenha.length < 6) { setErro('A senha deve ter ao menos 6 caracteres.'); return }
+    if (novaSenha.length < 8) { setErro('A senha deve ter ao menos 8 caracteres.'); return }
     setLoading(true)
 
     let r
@@ -184,7 +183,7 @@ export function RedefinirSenha({ tabela, onConcluido, tema = 'dark' }) {
     <div>
       <div style={{ marginBottom: 20 }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: '#EEF3EE', marginBottom: 4 }}>Criar nova senha</div>
-        <div style={{ fontSize: 12, color: C.text2 }}>Escolha uma senha com pelo menos 6 caracteres.</div>
+        <div style={{ fontSize: 12, color: C.text2 }}>Escolha uma senha com pelo menos 8 caracteres.</div>
       </div>
       <form onSubmit={redefinir}>
         <div style={{ marginBottom: 12 }}>

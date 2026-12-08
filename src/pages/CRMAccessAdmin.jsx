@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { toast } from '../lib/toast.js'
 
-const CRIAR_URL = 'https://zsqsmgewvyxbtahqnigk.supabase.co/functions/v1/admin-criar-empresa'
+const CRIAR_URL = '/api/admin/criar-empresa'
 const PLANO_ILIMITADO = { label: 'Ilimitado', dias: null, valor: 0 }
 const PLANOS = { '1mes': { label: '1 mês', dias: 30, valor: 69.90 }, '3meses': { label: '3 meses', dias: 90, valor: 97.00 } }
 
@@ -25,7 +25,7 @@ export default function CRMAccessAdmin() {
 
   async function salvar() {
     if (!form.nome || !form.email || !form.senha) return
-    if (form.senha.length < 6) { toast.error('A senha deve ter ao menos 6 caracteres'); return }
+    if (form.senha.length < 8) { toast.error('A senha deve ter ao menos 8 caracteres'); return }
     setSaving(true)
     try {
       const { data: sess } = await supabase.auth.getSession()
@@ -37,7 +37,7 @@ export default function CRMAccessAdmin() {
         body: JSON.stringify(form),
       })
       const json = await res.json().catch(() => ({}))
-      if (!res.ok) { toast.error(json.error || 'Erro ao salvar'); setSaving(false); return }
+      if (!res.ok) { toast.error(json.error?.message || json.error || 'Erro ao salvar'); setSaving(false); return }
     } catch {
       toast.error('Erro de conexão. Tente novamente.'); setSaving(false); return
     }
@@ -194,7 +194,7 @@ export default function CRMAccessAdmin() {
               </div>
               <div>
                 <label className="label">Senha *</label>
-                <input className="input" value={form.senha} onChange={e => setForm({...form, senha: e.target.value})} placeholder="Mínimo 6 caracteres" autoComplete="new-password" />
+                <input className="input" value={form.senha} onChange={e => setForm({...form, senha: e.target.value})} placeholder="Mínimo 8 caracteres" autoComplete="new-password" />
               </div>
               <div style={{ gridColumn: '1/-1' }}>
                 <label className="label">Plano</label>

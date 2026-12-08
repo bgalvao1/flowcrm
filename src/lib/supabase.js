@@ -1,9 +1,6 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from './cfclient.js'
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://zsqsmgewvyxbtahqnigk.supabase.co'
-const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_mGFL6lHAVt5o1M0wYdcSEg_HoLM3D6I'
-
-export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+export const supabase = createClient()
 
 // ── CLIENTES ─────────────────────────────────────────────
 export const clientesAPI = {

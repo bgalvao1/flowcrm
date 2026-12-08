@@ -12,7 +12,7 @@ export default function Login() {
     setLoading(true)
     setError('')
     const { error } = await authAPI.login(email, password)
-    if (error) { setError('E-mail ou senha inválidos.'); setLoading(false) }
+    if (error) { setError(error.message && error.code !== 'INVALID_LOGIN' ? error.message : 'E-mail ou senha inválidos.'); setLoading(false) }
   }
 
   return (

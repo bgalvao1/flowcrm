@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { authAPI } from './lib/supabase.js'
 import Layout from './components/Layout.jsx'
 import Login from './pages/Login.jsx'
+import DefinirSenha from './pages/DefinirSenha.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Pipeline from './pages/Pipeline.jsx'
 import Clientes from './pages/Clientes.jsx'
@@ -53,6 +54,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={session ? <Navigate to="/" replace /> : <Login />} />
+        <Route path="/definir-senha" element={<DefinirSenha />} />
         <Route path="/portal" element={<Portal />} />
         <Route path="/nipponflex" element={<Nipponflex />} />
         <Route path="/acesso" element={<CRMAccess />} />
