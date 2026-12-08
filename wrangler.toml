@@ -22,3 +22,6 @@ PBKDF2_ITER = "100000"
 
 # Segredos (NUNCA colocar aqui): JWT_SECRET, BOOTSTRAP_CODE, RESEND_API_KEY.
 # Eles são enviados pelo GitHub Actions (ver .github/workflows/deploy-cloudflare.yml).
+
+[observability]
+enabled = true
