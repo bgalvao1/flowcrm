@@ -2,6 +2,8 @@ import { toast } from '../lib/toast.js'
 import React, { useEffect, useState } from 'react'
 import { supabase, clientesAPI } from '../lib/supabase.js'
 
+const CAL_URL = 'https://cal.com/brunogalvao/bate-papo?overlayCalendar=true'
+
 const TIPOS = ['Reunião Online','Reunião Presencial','Ligação','Follow-up','Apresentação','Outro']
 const TIPO_ICON = {
   'Reunião Online':'🎥','Reunião Presencial':'🤝','Ligação':'📞',
@@ -37,6 +39,7 @@ export default function Agenda() {
   const [saving, setSaving]       = useState(false)
   const [filtro, setFiltro]       = useState('todos')
   const [view, setView]           = useState('lista') // lista | calendario
+  const [aba, setAba]             = useState('reunioes') // reunioes | agendar
 
   useEffect(() => { load() }, [])
 
@@ -115,6 +118,37 @@ export default function Agenda() {
     return `${dias[data.getDay()]}, ${day} ${meses[m-1]}`
   }
 
+  const abas = (
+    <div style={{ display:'flex', gap:4, background:'var(--bg2)', borderRadius:8, padding:3, width:'fit-content', marginBottom:16 }}>
+      {[{ id:'reunioes', label:'Reuniões' }, { id:'agendar', label:'Agendar (Cal.com)' }].map(x => (
+        <button key={x.id} onClick={() => { setAba(x.id); if (x.id === 'reunioes') load() }}
+          style={{ padding:'6px 14px', borderRadius:6, fontSize:12, fontWeight:500, cursor:'pointer', border:'none', fontFamily:'DM Sans, sans-serif', background: aba===x.id ? 'var(--bg4)' : 'none', color: aba===x.id ? 'var(--text1)' : 'var(--text3)' }}>
+          {x.label}
+        </button>
+      ))}
+    </div>
+  )
+
+  if (aba === 'agendar') {
+    return (
+      <div>
+        <div style={{ marginBottom:14 }}>
+          <h1 className="page-title">Agenda</h1>
+          <div style={{ fontSize:12, color:'var(--text3)', marginTop:2 }}>
+            Bate-papo pelo Cal.com. Cada reserva vira cliente, negócio no Pipeline e evento na aba Reuniões.
+          </div>
+        </div>
+        {abas}
+        <div style={{ background:'var(--bg2)', border:'1px solid var(--border)', borderRadius:10, overflow:'hidden' }}>
+          <iframe title="Agendar bate-papo" src={CAL_URL} style={{ width:'100%', height:'72vh', minHeight:560, border:'none', background:'#fff' }} loading="lazy" />
+        </div>
+        <div style={{ fontSize:11, color:'var(--text3)', marginTop:8 }}>
+          Não carregou? <a href={CAL_URL} target="_blank" rel="noreferrer" style={{ color:'var(--accent)' }}>Abrir o Cal.com em uma nova aba</a>.
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div>
       {/* Header */}
@@ -146,6 +180,8 @@ export default function Agenda() {
           </button>
         </div>
       </div>
+
+      {abas}
 
       {/* Métricas rápidas */}
       <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:10, marginBottom:18 }}>

@@ -33,6 +33,8 @@ jobs:
           secrets: |
             JWT_SECRET
             BOOTSTRAP_CODE
+            CAL_WEBHOOK_SECRET
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           BOOTSTRAP_CODE: ${{ secrets.BOOTSTRAP_CODE }}
+          CAL_WEBHOOK_SECRET: ${{ secrets.CAL_WEBHOOK_SECRET }}

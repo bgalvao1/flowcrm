@@ -1,6 +1,7 @@
 // FlowCRM na Cloudflare: API (/api/*) + site estático (assets). Dados no D1.
 import { autenticar, login, sessao, definirSenhaInicial, trocarSenha, esqueciSenha, redefinirSenha, criarEmpresa } from './lib/auth.js'
 import { executar, ErroApi } from './lib/query.js'
+import { webhookCal } from './lib/cal.js'
 import { TABELAS } from './lib/schema.js'
 
 const MAX_CORPO = 1024 * 1024 // 1 MB
@@ -61,6 +62,11 @@ async function api(request, env, url) {
     if (metodo !== 'POST') return resposta({ error: { message: 'Método não permitido' } }, 405)
     await lerCorpoLimitado(request)
     return resposta(await pedidoPublico(request, env), 200, cors)
+  }
+
+  if (rota === '/api/webhooks/cal') {
+    if (metodo !== 'POST') return resposta({ error: { message: 'Método não permitido' } }, 405)
+    return resposta({ data: await webhookCal(request, env), error: null })
   }
 
   if (metodo !== 'POST' && !(metodo === 'GET' && rota === '/api/auth/session')) {
