@@ -29,7 +29,7 @@ export default function Reativacao() {
           max_tokens: 300,
           messages: [{
             role: 'user',
-            content: `Crie uma mensagem de reativação curta e natural (máximo 3 linhas) para o WhatsApp para o cliente "${cliente.nome}" que está inativo há mais de ${dias} dias. A mensagem deve ser da Flow Agency, amigável e sem ser genérica. Retorne APENAS o texto da mensagem, sem explicações.`
+            content: `Crie uma mensagem de reativação curta e natural (máximo 3 linhas) para o WhatsApp para o cliente "${cliente.nome}" que está inativo há mais de ${dias} dias. A mensagem deve ser da BGM, amigável e sem ser genérica. Retorne APENAS o texto da mensagem, sem explicações.`
           }]
         })
       })

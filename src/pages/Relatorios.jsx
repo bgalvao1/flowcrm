@@ -56,7 +56,7 @@ Lançamentos financeiros do mês: ${JSON.stringify(lancamentos || [])}
           max_tokens: 1000,
           messages: [{
             role: 'user',
-            content: `Com base nos dados abaixo, gere um relatório mensal profissional para o cliente da Flow Agency (agência de marketing digital). O relatório deve ter: título, resumo executivo, resultados do mês, projetos em andamento, próximos passos e uma mensagem de encerramento. Use um tom profissional e positivo. Dados:\n${contexto}`
+            content: `Com base nos dados abaixo, gere um relatório mensal profissional para o cliente da BGM (agência de marketing digital). O relatório deve ter: título, resumo executivo, resultados do mês, projetos em andamento, próximos passos e uma mensagem de encerramento. Use um tom profissional e positivo. Dados:\n${contexto}`
           }]
         })
       })

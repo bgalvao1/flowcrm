@@ -67,7 +67,7 @@ function TelaBloqueada({ empresa, onLogout }) {
               </div>
             ))}
           </div>
-          <div style={{ fontSize: 12, color: C.text2, marginBottom: 10 }}>Pague via PIX e envie o comprovante para a Flow Agency</div>
+          <div style={{ fontSize: 12, color: C.text2, marginBottom: 10 }}>Pague via PIX e envie o comprovante para a BGM</div>
           <div style={{ background: C.bg0, border: `1px solid ${C.border2}`, borderRadius: 7, padding: '10px 14px', fontSize: 13, color: C.accent, fontWeight: 600, marginBottom: 10 }}>
             {pix}
           </div>
@@ -77,7 +77,7 @@ function TelaBloqueada({ empresa, onLogout }) {
         </div>
 
         <div style={{ fontSize: 11, color: C.text3, marginBottom: 16 }}>
-          Após o pagamento, entre em contato com a Flow Agency para liberar o acesso.
+          Após o pagamento, entre em contato com a BGM para liberar o acesso.
         </div>
         <button onClick={onLogout} style={{ ...S.btnGhost, fontSize: 11 }}>Sair</button>
       </div>

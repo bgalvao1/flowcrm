@@ -105,7 +105,7 @@ export default function Dados() {
       if (!clientes?.length) { alert('Nenhum cliente cadastrado.'); return }
       const agora = new Date().toLocaleString('pt-BR')
       const header = [
-        `# EXPORTAÇÃO DE DADOS — FlowCRM | Flow Agency`,
+        `# EXPORTAÇÃO DE DADOS — FlowCRM | BGM`,
         `# Data/hora: ${agora}`,
         `# Finalidade: ${finalidadeReal}`,
         `# Campos exportados: ${camposSelecionados.join(', ')}`,
@@ -166,7 +166,7 @@ table{width:100%;border-collapse:collapse}th{padding:8px 12px;background:#4F7CFF
 <b>⚠ Aviso:</b> Dados pessoais — trate com confidencialidade.</div>
 <table><thead><tr>${cols.map(c=>`<th>${c.label}</th>`).join('')}</tr></thead>
 <tbody>${rows}</tbody></table>
-<div class="footer">FlowCRM · Flow Agency · ${agora} · LGPD Lei 13.709/2018</div>
+<div class="footer">FlowCRM · BGM · ${agora} · LGPD Lei 13.709/2018</div>
 <script>window.onload=()=>window.print()<\/script></body></html>`
       const w = window.open('', '_blank')
       w.document.write(html)

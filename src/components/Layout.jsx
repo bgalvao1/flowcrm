@@ -126,7 +126,7 @@ export default function Layout() {
               </span>
               <span style={{ width: 5, height: 5, borderRadius: 1.5, background: 'var(--grad-brand)' }} />
             </div>
-            <div className="eyebrow" style={{ marginTop: 3 }}>Agency OS</div>
+            <div className="eyebrow" style={{ marginTop: 3 }}>BGM</div>
           </div>
 
           <nav style={{ padding: '12px 10px', flex: 1, overflowY: 'auto' }}>
@@ -157,7 +157,7 @@ export default function Layout() {
             <div className="avatar-initials" style={{ width: 30, height: 30, fontSize: 11 }}>{initials}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {userEmail || 'Flow Agency'}
+                {userEmail || 'BGM'}
               </div>
               <button onClick={handleLogout} style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, color: 'var(--text3)', cursor: 'pointer' }}
                 onMouseEnter={e => e.currentTarget.style.color = 'var(--red)'}
@@ -218,7 +218,7 @@ export default function Layout() {
                 {avatarMenu && (
                   <div className="avatar-menu">
                     <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border)' }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text1)' }}>Flow Agency</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text1)' }}>BGM</div>
                       <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 1 }}>{userEmail}</div>
                     </div>
                     <button className="avatar-menu-item" onClick={() => { navigate('/gestao'); setAvatarMenu(false) }}>

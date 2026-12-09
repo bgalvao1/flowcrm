@@ -29,7 +29,7 @@ export default function Login() {
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', marginBottom: 2 }}>
             Flow<span style={{ color: 'var(--accent)' }}>CRM</span>
           </div>
-          <div className="eyebrow">Agency OS — Acesso restrito</div>
+          <div className="eyebrow">BGM — Acesso restrito</div>
         </div>
 
         <form onSubmit={handleLogin}>

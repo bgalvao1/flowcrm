@@ -38,7 +38,7 @@ function TelaBloqueada({ cliente, onLogout }) {
         </div>
 
         <div style={{ fontSize: 12, color: '#5D6C60', marginBottom: 20 }}>
-          Após o pagamento, entre em contato com a Flow Agency via WhatsApp para liberar o acesso. Seus dados estão seguros e não serão perdidos.
+          Após o pagamento, entre em contato com a BGM via WhatsApp para liberar o acesso. Seus dados estão seguros e não serão perdidos.
         </div>
         <button onClick={onLogout} style={{ background: 'none', border: 'none', color: '#5D6C60', fontSize: 12, cursor: 'pointer' }}>Sair</button>
       </div>

@@ -17,9 +17,3 @@ create table if not exists colaborador_projetos (
 alter table colaborador_projetos enable row level security;
 create policy "acesso total autenticado" on colaborador_projetos
   for all using (auth.role() = 'authenticated');
-
--- Atualizar Julyanne Lima com e-mail do portal
-update colaboradores
-set portal_email = 'julyanne@flowagency.com.br'
-where nome = 'Julyanne Lima';
-

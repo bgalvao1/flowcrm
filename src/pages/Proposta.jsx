@@ -32,7 +32,7 @@ Validade: ${form.validade}
 Dor/Objetivo: ${form.dor}
 Detalhes: ${form.detalhes}
 
-Estruture a proposta com: 1) Apresentação personalizada, 2) Diagnóstico, 3) Solução proposta, 4) O que está incluído, 5) Investimento, 6) Por que escolher a Flow Agency (3 diferenciais), 7) Próximos passos. Tom profissional, direto e confiante. Linguagem brasileira.`
+Estruture a proposta com: 1) Apresentação personalizada, 2) Diagnóstico, 3) Solução proposta, 4) O que está incluído, 5) Investimento, 6) Por que escolher a BGM (3 diferenciais), 7) Próximos passos. Tom profissional, direto e confiante. Linguagem brasileira.`
 
     try {
       const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -202,7 +202,7 @@ Estruture a proposta com: 1) Apresentação personalizada, 2) Diagnóstico, 3) S
           </div>
           {!loading && resultado && (
             <div style={{ background:'var(--bg1)', border:'1px solid var(--border)', borderRadius:12, padding:20 }}>
-              <div style={{ fontFamily:'var(--font-display)', fontSize:18, fontWeight:700, color:'var(--accent)', marginBottom:2 }}>Flow Agency</div>
+              <div style={{ fontFamily:'var(--font-display)', fontSize:18, fontWeight:700, color:'var(--accent)', marginBottom:2 }}>BGM</div>
               <div style={{ fontSize:10, color:'var(--text3)', marginBottom:16 }}>Proposta Comercial · {new Date().toLocaleDateString('pt-BR')}</div>
               <div style={{ fontSize:11, color:'var(--text3)', fontWeight:500, letterSpacing:'0.5px', borderBottom:'1px solid var(--border2)', paddingBottom:6, marginBottom:10 }}>RESUMO FINANCEIRO</div>
               <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
