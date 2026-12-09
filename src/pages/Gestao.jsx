@@ -494,7 +494,7 @@ export default function Gestao() {
               <label style={lbl}>E-MAIL DE ACESSO AO PORTAL</label>
               <input style={inp} value={portalEmail} onChange={e=>setPortalEmail(e.target.value)} placeholder="email@colaborador.com"/>
               <div style={{ fontSize:10, color:'var(--text3)', marginTop:5 }}>
-                Este e-mail será usado para fazer login em <b style={{ color:'var(--accent)' }}>flowcrm.bgalvao1.workers.dev/portal</b>
+                O portal de colaboradores está desativado por enquanto.
               </div>
             </div>
 
@@ -552,7 +552,7 @@ export default function Gestao() {
               <div style={{ marginTop:16, background:'rgba(34,201,122,0.07)', border:'1px solid rgba(34,201,122,0.2)', borderRadius:8, padding:'10px 14px' }}>
                 <div style={{ fontSize:11, fontWeight:500, color:'var(--green)', marginBottom:4 }}>📋 Instruções para enviar ao colaborador:</div>
                 <div style={{ fontSize:11, color:'var(--text2)', lineHeight:1.7 }}>
-                  Link: <b style={{ color:'var(--text1)' }}>flowcrm.bgalvao1.workers.dev/portal</b><br/>
+                  Portal desativado por enquanto.<br/>
                   E-mail: <b style={{ color:'var(--text1)' }}>{portalEmail}</b><br/>
                   Senha: <span style={{ color:'var(--text3)' }}>Qualquer valor (autenticação por e-mail)</span>
                 </div>

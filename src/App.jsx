@@ -9,7 +9,6 @@ import Clientes from './pages/Clientes.jsx'
 import Projetos from './pages/Projetos.jsx'
 import Financeiro from './pages/Financeiro.jsx'
 import Proposta from './pages/Proposta.jsx'
-import Portal from './pages/Portal.jsx'
 import Dados from './pages/Dados.jsx'
 import Agenda from './pages/Agenda.jsx'
 import Tarefas from './pages/Tarefas.jsx'
@@ -53,7 +52,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={session ? <Navigate to="/" replace /> : <Login />} />
-        <Route path="/portal" element={<Portal />} />
+        <Route path="/portal" element={<Navigate to="/" replace />} />
         <Route path="/nipponflex" element={<Nipponflex />} />
         <Route path="/acesso" element={<CRMAccess />} />
         <Route path="/" element={
