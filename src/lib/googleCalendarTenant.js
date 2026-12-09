@@ -5,7 +5,7 @@ import { supabase } from './supabase.js'
 // mas com um redirect_uri próprio e o empresa_id viajando no "state" do OAuth.
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 const CLIENT_SECRET = import.meta.env.VITE_GOOGLE_CLIENT_SECRET
-const REDIRECT_URI = 'https://flowcrm-steel.vercel.app/acesso'
+const REDIRECT_URI = 'https://flowcrm.bgalvao1.workers.dev/acesso'
 const SCOPES = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly'
 
 export function buildAuthUrl(empresaId) {

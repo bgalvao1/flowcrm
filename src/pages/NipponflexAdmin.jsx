@@ -19,7 +19,7 @@ export default function NipponflexAdmin() {
             Os distribuidores Nipponflex gerenciam suas informações de forma totalmente independente. Nenhum dado é visível aqui — nem nomes, nem clientes, nem qualquer outra informação.
           </div>
           <div style={{ marginTop: 16, padding: '12px 16px', background: 'var(--bg3)', borderRadius: 8, fontSize: 12, color: 'var(--text2)' }}>
-            📎 Link do portal: <strong style={{ color: 'var(--accent)', userSelect: 'all' }}>flowcrm-steel.vercel.app/nipponflex</strong>
+            📎 Link do portal: <strong style={{ color: 'var(--accent)', userSelect: 'all' }}>flowcrm.bgalvao1.workers.dev/nipponflex</strong>
           </div>
         </div>
       </div>

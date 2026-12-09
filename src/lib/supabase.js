@@ -1,9 +1,99 @@
-import { createClient } from '@supabase/supabase-js'
+// Cliente próprio: fala com o Worker da Cloudflare (D1). Mantém a mesma interface
+// de consulta usada nas telas (from/select/eq/order/single...) e de auth (signInWithPassword...).
+const SESSAO_KEY = 'flowcrm_sessao'
+const ouvintesAuth = new Set()
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://zsqsmgewvyxbtahqnigk.supabase.co'
-const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_mGFL6lHAVt5o1M0wYdcSEg_HoLM3D6I'
+function lerSessao() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSAO_KEY) || 'null')
+    if (!s || !s.access_token) return null
+    if (s.expires_at && s.expires_at * 1000 < Date.now()) { localStorage.removeItem(SESSAO_KEY); return null }
+    return s
+  } catch { return null }
+}
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+function gravarSessao(s) {
+  if (s) localStorage.setItem(SESSAO_KEY, JSON.stringify(s))
+  else localStorage.removeItem(SESSAO_KEY)
+  ouvintesAuth.forEach(cb => { try { cb(s ? 'SIGNED_IN' : 'SIGNED_OUT', s) } catch { /* ignora */ } })
+}
+
+async function enviarConsulta(req) {
+  const token = lerSessao()?.access_token
+  try {
+    const r = await fetch('/api/q', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(req),
+    })
+    const j = await r.json().catch(() => null)
+    if (!j) return { data: null, error: { message: 'Falha de conexão', code: String(r.status) } }
+    if (j.error) return { data: null, error: j.error }
+    return { data: j.data, error: null }
+  } catch {
+    return { data: null, error: { message: 'Falha de conexão', code: 'NETWORK' } }
+  }
+}
+
+class Consulta {
+  constructor(tabela) { this.req = { table: tabela, op: 'select', filters: [], order: [] } }
+  select(colunas = '*') { this.req.select = colunas; return this }
+  insert(v) { this.req.op = 'insert'; this.req.values = v; return this }
+  upsert(v, opts = {}) { this.req.op = 'upsert'; this.req.values = v; if (opts.onConflict) this.req.onConflict = opts.onConflict; return this }
+  update(v) { this.req.op = 'update'; this.req.values = v; return this }
+  delete() { this.req.op = 'delete'; return this }
+  _f(t, c, v) { this.req.filters.push({ t, c, v }); return this }
+  eq(c, v) { return this._f('eq', c, v) }
+  neq(c, v) { return this._f('neq', c, v) }
+  gt(c, v) { return this._f('gt', c, v) }
+  gte(c, v) { return this._f('gte', c, v) }
+  lt(c, v) { return this._f('lt', c, v) }
+  lte(c, v) { return this._f('lte', c, v) }
+  like(c, v) { return this._f('like', c, v) }
+  ilike(c, v) { return this._f('ilike', c, v) }
+  is(c, v) { return this._f('is', c, v) }
+  in(c, v) { return this._f('in', c, v) }
+  contains(c, v) { return this._f('contains', c, v) }
+  match(obj) { this.req.filters.push({ t: 'match', obj }); return this }
+  not(c, op, v) { this.req.filters.push({ t: 'not', c, op, v }); return this }
+  or(expr) { this.req.filters.push({ t: 'or', expr }); return this }
+  order(c, opts = {}) { this.req.order.push({ c, asc: opts.ascending !== false, nullsFirst: opts.nullsFirst }); return this }
+  limit(n) { this.req.limit = n; return this }
+  single() { this.req.single = true; return this }
+  maybeSingle() { this.req.single = 'maybe'; return this }
+  then(ok, falha) { return enviarConsulta(this.req).then(ok, falha) }
+  catch(falha) { return this.then(null, falha) }
+}
+
+const auth = {
+  async signInWithPassword({ email, password }) {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    })
+    const j = await r.json().catch(() => ({}))
+    if (!r.ok || !j.data) {
+      return { data: { user: null, session: null }, error: { message: j.error?.message || 'E-mail ou senha incorretos.', code: j.error?.code } }
+    }
+    const s = { access_token: j.data.access_token, expires_at: j.data.expires_at, user: j.data.user }
+    gravarSessao(s)
+    return { data: { user: s.user, session: s }, error: null }
+  },
+  async getSession() { return { data: { session: lerSessao() }, error: null } },
+  async getUser() { return { data: { user: lerSessao()?.user ?? null }, error: null } },
+  async setSession({ access_token, expires_at, user }) {
+    const s = { access_token, expires_at: expires_at ?? null, user: user ?? null }
+    gravarSessao(s)
+    return { data: { session: s }, error: null }
+  },
+  async signOut() { gravarSessao(null); return { error: null } },
+  onAuthStateChange(cb) {
+    ouvintesAuth.add(cb)
+    return { data: { subscription: { unsubscribe: () => ouvintesAuth.delete(cb) } } }
+  },
+}
+
+export const supabase = { from: (tabela) => new Consulta(tabela), auth }
 
 // ── CLIENTES ─────────────────────────────────────────────
 export const clientesAPI = {
@@ -64,10 +154,19 @@ export const mensagensAPI = {
   listar: (clienteId) => supabase.from('mensagens').select('*').eq('cliente_id', clienteId).order('criado_em'),
   enviar: (clienteId, remetente, nome, texto) =>
     supabase.from('mensagens').insert({ cliente_id: clienteId, remetente, nome_remetente: nome, texto }).select().single(),
-  assinar: (clienteId, cb) =>
-    supabase.channel(`msgs:${clienteId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mensagens', filter: `cliente_id=eq.${clienteId}` }, p => cb(p.new))
-      .subscribe(),
+  assinar: (clienteId, cb) => {
+    // Sem canal em tempo real: consulta novas mensagens a cada 4 segundos
+    let ultimo = new Date().toISOString()
+    const vistos = new Set()
+    const timer = setInterval(async () => {
+      const { data } = await supabase.from('mensagens').select('*').eq('cliente_id', clienteId).gt('criado_em', ultimo).order('criado_em')
+      for (const m of data || []) {
+        if (vistos.has(m.id)) continue
+        vistos.add(m.id); ultimo = m.criado_em; cb(m)
+      }
+    }, 4000)
+    return { unsubscribe: () => clearInterval(timer) }
+  },
 }
 
 // ── ENTREGAS ──────────────────────────────────────────────

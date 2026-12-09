@@ -718,6 +718,16 @@ function acesso(tabela, op, user) {
       return { coluna: "id", valor: user.empresa_id };
     return null;
   }
+  if (tabela === "nipponflex_clientes") {
+    if (user.papel === "admin") return {};
+    if (user.papel === "nipponflex" && user.distribuidor_id) return { coluna: "distribuidor_id", valor: user.distribuidor_id };
+    return null;
+  }
+  if (tabela === "nipponflex_distribuidores") {
+    if (user.papel === "admin") return {};
+    if (user.papel === "nipponflex" && user.distribuidor_id && op === "select") return { coluna: "id", valor: user.distribuidor_id };
+    return null;
+  }
   if (SO_ADMIN.has(tabela) && user.papel === "admin")
     return {};
   return null;
@@ -1214,6 +1224,9 @@ async function autenticar(request, env) {
   if (u.papel === "empresa" && !await empresaAtiva(env, u.empresa_id)) {
     throw new ErroApi("Acesso da empresa vencido ou bloqueado", "EMPRESA_INATIVA", 403);
   }
+  if (u.papel === "nipponflex" && !await distribuidorAtivo(env, u.distribuidor_id)) {
+    throw new ErroApi("Acesso inativo. Contate a Flow Agency.", "DISTRIBUIDOR_INATIVO", 403);
+  }
   return { user: u, claims };
 }
 __name(autenticar, "autenticar");
@@ -1397,6 +1410,94 @@ async function criarEmpresa(request, env) {
   return { ok: true, empresa_id: empresaId };
 }
 __name(criarEmpresa, "criarEmpresa");
+
+async function distribuidorAtivo(env, id) {
+  const d = await env.DB.prepare("SELECT ativo FROM nipponflex_distribuidores WHERE id = ?").bind(id).first();
+  return !!d && d.ativo == 1;
+}
+__name(distribuidorAtivo, "distribuidorAtivo");
+async function nfLogin(request, env) {
+  if (!env.JWT_SECRET)
+    throw new ErroApi("Servidor sem JWT_SECRET configurado", "CONFIG", 503);
+  const c = await request.json().catch(() => ({}));
+  const email = String(c.email || "").trim().toLowerCase();
+  const senha = String(c.senha || "");
+  const negado = () => new ErroApi("E-mail ou senha incorretos.", "INVALID_LOGIN", 401);
+  if (!email || !senha || senha.length > 200)
+    throw negado();
+  const d = await env.DB.prepare("SELECT id, nome, email, cidade, ativo, auth_email FROM nipponflex_distribuidores WHERE lower(email) = ?").bind(email).first();
+  if (!d || !d.auth_email)
+    throw negado();
+  const u = await env.DB.prepare("SELECT * FROM usuarios WHERE email = ? AND papel = 'nipponflex'").bind(d.auth_email).first();
+  if (!u || !u.senha_hash || !await conferirSenha(senha, u.senha_hash))
+    throw negado();
+  if (!d.ativo)
+    throw new ErroApi("Acesso inativo. Contate a Flow Agency.", "DISTRIBUIDOR_INATIVO", 403);
+  await env.DB.prepare("UPDATE usuarios SET ultimo_login_em = ? WHERE id = ?").bind((/* @__PURE__ */ new Date()).toISOString(), u.id).run();
+  const s = await emitirSessao(env, u);
+  return { ...s, perfil: { id: d.id, nome: d.nome, email: d.email, cidade: d.cidade } };
+}
+__name(nfLogin, "nfLogin");
+async function nfCadastro(request, env) {
+  const c = await request.json().catch(() => ({}));
+  const nome = String(c.nome || "").trim();
+  const email = String(c.email || "").trim().toLowerCase();
+  const cidade = String(c.cidade || "").trim();
+  const senha = String(c.senha || "");
+  if (!nome || nome.length > 120 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+    throw new ErroApi("Preencha nome e e-mail válidos.", "PGRST102", 400);
+  if (senha.length < 6 || senha.length > 72)
+    throw new ErroApi("Senha deve ter entre 6 e 72 caracteres.", "SENHA_FRACA", 400);
+  const authEmail = "nf." + email;
+  const dup = await env.DB.prepare("SELECT 1 FROM nipponflex_distribuidores WHERE lower(email) = ? UNION SELECT 1 FROM usuarios WHERE email = ?").bind(email, authEmail).first();
+  if (dup)
+    throw new ErroApi("E-mail já cadastrado. Faça login.", "23505", 409);
+  const id = crypto.randomUUID();
+  const h = await hashSenha(senha, iteracoes(env));
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO nipponflex_distribuidores (id, nome, email, senha, cidade, ativo, auth_email) VALUES (?,?,?,'',?,1,?)").bind(id, nome, email, cidade, authEmail),
+    env.DB.prepare("INSERT INTO usuarios (id, email, senha_hash, senha_algoritmo, papel, distribuidor_id, metadados) VALUES (?,?,?,'pbkdf2','nipponflex',?,?)").bind(crypto.randomUUID(), authEmail, h, id, JSON.stringify({ origem: "cadastro", nome }))
+  ]);
+  return { ok: true };
+}
+__name(nfCadastro, "nfCadastro");
+async function definirAcesso(request, env) {
+  const { user } = await autenticar(request, env);
+  if (user.papel !== "admin")
+    throw new ErroApi("Apenas o administrador pode definir acessos", "42501", 403);
+  const c = await request.json().catch(() => ({}));
+  validarSenhaNova(c.senha);
+  const id = String(c.id || "");
+  let email, papel, empresaId = null, distId = null;
+  if (c.tipo === "empresa") {
+    const e = await env.DB.prepare("SELECT id, email FROM crm_empresas WHERE id = ?").bind(id).first();
+    if (!e)
+      throw new ErroApi("Empresa não encontrada", "PGRST116", 404);
+    email = String(e.email).trim().toLowerCase();
+    papel = "empresa";
+    empresaId = e.id;
+  } else if (c.tipo === "distribuidor") {
+    const d = await env.DB.prepare("SELECT id, email, auth_email FROM nipponflex_distribuidores WHERE id = ?").bind(id).first();
+    if (!d)
+      throw new ErroApi("Distribuidor não encontrado", "PGRST116", 404);
+    email = d.auth_email || "nf." + String(d.email).toLowerCase();
+    papel = "nipponflex";
+    distId = d.id;
+    if (!d.auth_email)
+      await env.DB.prepare("UPDATE nipponflex_distribuidores SET auth_email = ? WHERE id = ?").bind(email, d.id).run();
+  } else {
+    throw new ErroApi("Tipo inválido", "PGRST100", 400);
+  }
+  const h = await hashSenha(c.senha, iteracoes(env));
+  const existente = await env.DB.prepare("SELECT id FROM usuarios WHERE email = ?").bind(email).first();
+  if (existente) {
+    await env.DB.prepare("UPDATE usuarios SET senha_hash = ?, senha_algoritmo = 'pbkdf2', papel = ?, empresa_id = ?, distribuidor_id = ? WHERE id = ?").bind(h, papel, empresaId, distId, existente.id).run();
+  } else {
+    await env.DB.prepare("INSERT INTO usuarios (id, email, senha_hash, senha_algoritmo, papel, empresa_id, distribuidor_id, metadados) VALUES (?,?,?,'pbkdf2',?,?,?,?)").bind(crypto.randomUUID(), email, h, papel, empresaId, distId, JSON.stringify({ origem: "painel-admin" })).run();
+  }
+  return { ok: true, email };
+}
+__name(definirAcesso, "definirAcesso");
 
 // worker/lib/cal.js
 var enc2 = new TextEncoder();
@@ -1642,6 +1743,12 @@ async function api(request, env, url) {
       return resposta({ data: await esqueciSenha(request, env), error: null });
     case "/api/auth/redefinir-senha":
       return resposta({ data: await redefinirSenha(request, env), error: null });
+    case "/api/nf/login":
+      return resposta({ data: await nfLogin(request, env), error: null });
+    case "/api/nf/cadastro":
+      return resposta({ data: await nfCadastro(request, env), error: null });
+    case "/api/admin/definir-acesso":
+      return resposta({ data: await definirAcesso(request, env), error: null });
     case "/api/admin/criar-empresa":
       return resposta({ data: await criarEmpresa(request, env), error: null });
     case "/api/q": {

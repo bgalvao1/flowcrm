@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { EsqueceuSenha, RedefinirSenha } from '../lib/passwordReset.jsx'
 
-const NF_URL = 'https://zsqsmgewvyxbtahqnigk.supabase.co/functions/v1/nf-portal'
 
 // ── Paleta Nipponflex ─────────────────────────────────────
 const NF = {
@@ -45,13 +44,16 @@ function LoginScreen({ onLogin }) {
   const [loading, setLoading] = useState(false)
 
   async function chamarPortal(corpo) {
-    const res = await fetch(NF_URL, {
+    const rota = corpo.action === 'login' ? '/api/nf/login' : '/api/nf/cadastro'
+    const payload = corpo.action === 'login' ? { email: corpo.email, senha: corpo.senha } : corpo
+    const res = await fetch(rota, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(corpo),
+      body: JSON.stringify(payload),
     })
     const json = await res.json().catch(() => ({}))
-    return { ok: res.ok, ...json }
+    if (!res.ok || json.error) return { ok: false, error: json.error?.message || 'Erro ao processar. Tente novamente.' }
+    return { ok: true, ...(json.data || {}) }
   }
 
   async function handleLogin(e) {
@@ -65,7 +67,7 @@ function LoginScreen({ onLogin }) {
     }
     if (!r.ok || !r.access_token) { setLoading(false); setErro(r.error || 'E-mail ou senha incorretos.'); return }
     // sessão autenticada: o banco só devolve os clientes deste distribuidor
-    const { error: sErr } = await supabase.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token })
+    const { error: sErr } = await supabase.auth.setSession({ access_token: r.access_token, expires_at: r.expires_at, user: r.user })
     setLoading(false)
     if (sErr) { setErro('Não foi possível iniciar a sessão. Tente novamente.'); return }
     onLogin(r.perfil)

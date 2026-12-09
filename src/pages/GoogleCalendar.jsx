@@ -4,7 +4,7 @@ import { toast } from '../lib/toast.js'
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 const CLIENT_SECRET = import.meta.env.VITE_GOOGLE_CLIENT_SECRET
-const REDIRECT_URI = 'https://flowcrm-steel.vercel.app/google-calendar'
+const REDIRECT_URI = 'https://flowcrm.bgalvao1.workers.dev/google-calendar'
 const SCOPES = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly'
 
 function buildAuthUrl() {

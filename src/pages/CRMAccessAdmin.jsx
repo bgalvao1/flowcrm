@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { toast } from '../lib/toast.js'
 
-const CRIAR_URL = 'https://zsqsmgewvyxbtahqnigk.supabase.co/functions/v1/admin-criar-empresa'
+const CRIAR_URL = '/api/admin/criar-empresa'
 const PLANO_ILIMITADO = { label: 'Ilimitado', dias: null, valor: 0 }
 const PLANOS = { '1mes': { label: '1 mês', dias: 30, valor: 69.90 }, '3meses': { label: '3 meses', dias: 90, valor: 97.00 } }
 
@@ -39,7 +39,7 @@ export default function CRMAccessAdmin() {
         body: JSON.stringify(form),
       })
       const json = await res.json().catch(() => ({}))
-      if (!res.ok) { toast.error(json.error || 'Erro ao salvar'); setSaving(false); return }
+      if (!res.ok || json.error) { toast.error(json.error?.message || 'Erro ao salvar'); setSaving(false); return }
     } catch {
       toast.error('Erro de conexão. Tente novamente.'); setSaving(false); return
     }
@@ -47,6 +47,23 @@ export default function CRMAccessAdmin() {
     toast.success('Empresa adicionada e acesso liberado!')
     setModal(false); setForm({ nome: '', email: '', senha: '', plano: '1mes' })
     await load()
+  }
+
+  async function definirSenha(empresa) {
+    const senha = window.prompt('Nova senha de acesso para ' + empresa.nome + ' (mínimo 8 caracteres):')
+    if (!senha) return
+    if (senha.length < 8) { toast.error('A senha deve ter ao menos 8 caracteres'); return }
+    const { data: sess } = await supabase.auth.getSession()
+    const token = sess?.session?.access_token
+    if (!token) { toast.error('Sessão expirada. Entre novamente.'); return }
+    const res = await fetch('/api/admin/definir-acesso', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ tipo: 'empresa', id: empresa.id, senha }),
+    })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok || json.error) { toast.error(json.error?.message || 'Erro ao definir a senha'); return }
+    toast.success('Acesso definido para ' + json.data.email)
   }
 
   async function confirmarPix(empresa) {
@@ -136,8 +153,8 @@ export default function CRMAccessAdmin() {
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text1)' }}>Link de acesso dos clientes</div>
           <div style={{ fontSize: 11, color: 'var(--text3)' }}>Envie este link para cada empresa após confirmar o pagamento</div>
         </div>
-        <code style={{ fontSize: 12, color: 'var(--accent)', background: 'var(--bg3)', padding: '6px 12px', borderRadius: 7 }}>flowcrm-steel.vercel.app/acesso</code>
-        <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => { navigator.clipboard.writeText('https://flowcrm-steel.vercel.app/acesso'); toast.success('Link copiado!') }}>
+        <code style={{ fontSize: 12, color: 'var(--accent)', background: 'var(--bg3)', padding: '6px 12px', borderRadius: 7 }}>flowcrm.bgalvao1.workers.dev/acesso</code>
+        <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => { navigator.clipboard.writeText('https://flowcrm.bgalvao1.workers.dev/acesso'); toast.success('Link copiado!') }}>
           📋 Copiar
         </button>
       </div>
@@ -190,6 +207,7 @@ export default function CRMAccessAdmin() {
                           ✓ Confirmar PIX
                         </button>
                       )}
+                      <button className="btn btn-ghost" style={{ fontSize: 10, padding: '4px 10px' }} onClick={() => definirSenha(e)}>🔑 Senha</button>
                       {e.status === 'ativo' && (
                         <button className="btn btn-ghost" style={{ fontSize: 10, padding: '4px 10px', color: 'var(--red)', borderColor: 'rgba(232,100,91,0.3)' }} onClick={() => bloquear(e.id, e.nome)}>
                           Bloquear

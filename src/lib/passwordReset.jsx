@@ -1,19 +1,20 @@
 import React, { useState, useEffect } from 'react'
 
-const FN_BASE = 'https://zsqsmgewvyxbtahqnigk.supabase.co/functions/v1'
-const EDGE_URL = `${FN_BASE}/send-reset-email`
-const RESET_URL = `${FN_BASE}/reset-password`
+const EDGE_URL = '/api/auth/esqueci-senha'
 
 // Chama a Edge Function de redefinição (validação e troca de senha ficam no servidor)
 async function chamarReset(body) {
-  const res = await fetch(RESET_URL, {
+  const payload = body.action === 'confirm'
+    ? { action: 'confirm', token: body.token, senha: body.senha }
+    : { action: 'validate', token: body.token }
+  const res = await fetch('/api/auth/redefinir-senha', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(payload)
   })
-  let json = {}
-  try { json = await res.json() } catch { /* ignora */ }
-  return { ok: res.ok, ...json }
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok || json.error) return { ok: false, valid: false, error: json.error?.message || 'Erro ao redefinir a senha.' }
+  return { ok: true, ...(json.data || {}) }
 }
 
 // ── Solicitar reset ───────────────────────────────────────
