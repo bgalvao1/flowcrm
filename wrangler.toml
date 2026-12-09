@@ -1,0 +1,19 @@
+name = "flowcrm"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+# Frontend (build do Vite em dist/) servido pelo binding ASSETS; rotas /api/* vão para o Worker.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "flowcrm"
+database_id = "8036fe29-d49d-4448-86e3-afcf6b72e746"
+
+[vars]
+PBKDF2_ITER = "100000"
+
+# Segredos (JWT_SECRET, BOOTSTRAP_CODE, CAL_WEBHOOK_SECRET) ficam no painel da Cloudflare, não neste arquivo.
