@@ -428,7 +428,7 @@ function Tarefas({ empresaId }) {
 
   async function salvar() {
     if (!form.titulo) return
-    await supabase.from('crm_tarefas').insert({ ...form, lead_id: form.lead_id || null, empresa_id: empresaId })
+    await supabase.from('crm_tarefas').insert({ ...form, lead_id: form.lead_id || null, data_limite: form.data_limite || null, empresa_id: empresaId })
     setModal(false); setForm({ titulo: '', descricao: '', prioridade: 'normal', data_limite: '', lead_id: '' })
     const { data } = await supabase.from('crm_tarefas').select('*').eq('empresa_id', empresaId).order('data_limite')
     setTarefas(data || [])
@@ -587,7 +587,7 @@ function Agenda({ empresaId, calendlyUrl }) {
 
   async function salvar() {
     if (!form.titulo || !form.inicio) return
-    await supabase.from('crm_eventos').insert({ ...form, lead_id: form.lead_id || null, empresa_id: empresaId })
+    await supabase.from('crm_eventos').insert({ ...form, lead_id: form.lead_id || null, fim: form.fim || null, empresa_id: empresaId })
     setModal(false); setForm({ titulo: '', descricao: '', inicio: '', fim: '', tipo: 'reuniao', lead_id: '' })
     await carregarEventos()
   }
