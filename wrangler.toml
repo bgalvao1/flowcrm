@@ -15,5 +15,7 @@ database_id = "8036fe29-d49d-4448-86e3-afcf6b72e746"
 
 [vars]
 PBKDF2_ITER = "100000"
+# Client ID do OAuth do Google é público; o secret não fica aqui.
+GOOGLE_CLIENT_ID = "142888355898-3kg1163keaugp13ooeqv32hvedt5l0hi.apps.googleusercontent.com"
 
-# Segredos (JWT_SECRET, BOOTSTRAP_CODE, CAL_WEBHOOK_SECRET) ficam no painel da Cloudflare, não neste arquivo.
+# Segredos (JWT_SECRET, BOOTSTRAP_CODE, CAL_WEBHOOK_SECRET, GOOGLE_CLIENT_SECRET) ficam no painel da Cloudflare, não neste arquivo.

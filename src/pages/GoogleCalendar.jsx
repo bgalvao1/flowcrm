@@ -3,7 +3,6 @@ import { supabase } from '../lib/supabase.js'
 import { toast } from '../lib/toast.js'
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
-const CLIENT_SECRET = import.meta.env.VITE_GOOGLE_CLIENT_SECRET
 const REDIRECT_URI = 'https://flowcrm.bgalvao1.workers.dev/google-calendar'
 const SCOPES = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly'
 
@@ -19,33 +18,25 @@ function buildAuthUrl() {
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
 }
 
+// A troca do código e o refresh acontecem no Worker, que guarda o client secret.
 async function trocaCodePorToken(code) {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await fetch('/api/google/troca', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      code,
-      client_id: CLIENT_ID,
-      client_secret: CLIENT_SECRET,
-      redirect_uri: REDIRECT_URI,
-      grant_type: 'authorization_code',
-    }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, redirect_uri: REDIRECT_URI }),
   })
-  return res.json()
+  const json = await res.json().catch(() => ({}))
+  return json.data ?? { error: json.error?.message || 'falha_na_troca' }
 }
 
 async function refreshToken(refresh) {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await fetch('/api/google/refresh', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      refresh_token: refresh,
-      client_id: CLIENT_ID,
-      client_secret: CLIENT_SECRET,
-      grant_type: 'refresh_token',
-    }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refresh }),
   })
-  return res.json()
+  const json = await res.json().catch(() => ({}))
+  return json.data ?? { error: json.error?.message || 'falha_no_refresh' }
 }
 
 async function getAccessToken(config) {

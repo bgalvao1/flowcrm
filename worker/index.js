@@ -1662,6 +1662,47 @@ __name(webhookCal, "webhookCal");
 
 // worker/index.js
 var MAX_CORPO = 1024 * 1024;
+
+// Google OAuth: a troca de código e o refresh ficam no servidor, para o client secret não ir ao navegador.
+var REDIRECTS_GOOGLE_PERMITIDOS = [
+  "https://flowcrm.bgalvao1.workers.dev/google-calendar",
+  "https://flowcrm.bgalvao1.workers.dev/acesso"
+];
+async function googleToken(params, env) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET)
+    throw new ErroApi("OAuth do Google não configurado no servidor", "CONFIG", 500);
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      ...params,
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET
+    })
+  });
+  return res.json();
+}
+__name(googleToken, "googleToken");
+async function googleTroca(request, env) {
+  const c = await request.json().catch(() => ({}));
+  const code = String(c.code || "");
+  const redirect = String(c.redirect_uri || "");
+  if (!code)
+    throw new ErroApi("Código ausente", "PGRST100", 400);
+  if (!REDIRECTS_GOOGLE_PERMITIDOS.includes(redirect))
+    throw new ErroApi("redirect_uri não permitido", "PGRST100", 400);
+  return googleToken({ code, redirect_uri: redirect, grant_type: "authorization_code" }, env);
+}
+__name(googleTroca, "googleTroca");
+async function googleRefresh(request, env) {
+  const c = await request.json().catch(() => ({}));
+  const refresh = String(c.refresh_token || "");
+  if (!refresh)
+    throw new ErroApi("refresh_token ausente", "PGRST100", 400);
+  return googleToken({ refresh_token: refresh, grant_type: "refresh_token" }, env);
+}
+__name(googleRefresh, "googleRefresh");
+
 function resposta(dados, status = 200, extra = {}) {
   return new Response(JSON.stringify(dados), {
     status,
@@ -1751,6 +1792,10 @@ async function api(request, env, url) {
       return resposta({ data: await definirAcesso(request, env), error: null });
     case "/api/admin/criar-empresa":
       return resposta({ data: await criarEmpresa(request, env), error: null });
+    case "/api/google/troca":
+      return resposta({ data: await googleTroca(request, env), error: null });
+    case "/api/google/refresh":
+      return resposta({ data: await googleRefresh(request, env), error: null });
     case "/api/q": {
       const { user } = await autenticar(request, env);
       const req = await request.json().catch(() => null);
