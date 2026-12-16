@@ -23,6 +23,14 @@ const S = {
   btnGhost: { background: 'none', border: `1px solid ${C.border2}`, borderRadius: 7, padding: '7px 14px', fontSize: 12, color: C.text2, cursor: 'pointer' },
 }
 
+// Rótulo curto da origem: "google / cpc", "Google Ads", "Meta Ads"...
+function origemLead(l) {
+  if (l.utm_source) return [l.utm_source, l.utm_medium].filter(Boolean).join(' / ')
+  if (l.gclid || l.gbraid || l.wbraid) return 'Google Ads'
+  if (l.fbclid) return 'Meta'
+  return 'Site'
+}
+
 const ETAPAS = [
   { id: 'prospeccao', label: 'Prospecção', cor: '#8B9A8E' },
   { id: 'contato', label: '1º Contato', cor: '#5FB7E8' },
@@ -328,6 +336,12 @@ function formParaBanco(f) {
                     </div>
                     {lead.empresa && <div style={{ fontSize: 10, color: C.text3, marginBottom: 4 }}>{lead.empresa}</div>}
                     {lead.cargo && <div style={{ fontSize: 10, color: C.text3, marginBottom: 4 }}>👤 {lead.cargo}</div>}
+                    {(lead.utm_source || lead.gclid || lead.fbclid) && (
+                      <div title={[lead.utm_campaign && `Campanha: ${lead.utm_campaign}`, lead.utm_term && `Termo: ${lead.utm_term}`, lead.utm_content && `Anúncio: ${lead.utm_content}`].filter(Boolean).join('\n')}
+                        style={{ fontSize: 10, color: C.text3, marginBottom: 4 }}>
+                        🎯 {origemLead(lead)}
+                      </div>
+                    )}
                     {lead.valor > 0 && <div style={{ fontSize: 11, fontWeight: 700, color: C.green, fontFamily: 'monospace', marginBottom: 4 }}>R$ {Number(lead.valor).toLocaleString('pt-BR')}</div>}
                     {lead.proximo_followup && (
                       <div style={{ fontSize: 10, color: atrasado ? C.red : C.text3, fontWeight: atrasado ? 700 : 400 }}>
@@ -397,6 +411,18 @@ function formParaBanco(f) {
                 <label style={S.lbl}>Próximo follow-up</label>
                 <input style={S.inp} type="date" value={form.proximo_followup || ''} onChange={e => setForm({...form, proximo_followup: e.target.value})} />
               </div>
+              {editando && (editando.utm_source || editando.gclid || editando.fbclid || editando.landing_page) && (
+                <div style={{ gridColumn: '1/-1', fontSize: 11, color: C.text3, background: C.bg3, border: `1px solid ${C.border2}`, borderRadius: 8, padding: 10, lineHeight: 1.6 }}>
+                  <div style={{ fontWeight: 700, color: C.text1, marginBottom: 2 }}>Origem do lead</div>
+                  <div>🎯 {origemLead(editando)}</div>
+                  {editando.utm_campaign && <div>Campanha: {editando.utm_campaign}</div>}
+                  {editando.utm_term && <div>Termo: {editando.utm_term}</div>}
+                  {editando.utm_content && <div>Anúncio: {editando.utm_content}</div>}
+                  {editando.landing_page && <div style={{ wordBreak: 'break-all' }}>Página: {editando.landing_page.split('?')[0]}</div>}
+                  {editando.conversao_ga4_status === 'ok' && <div style={{ color: C.green }}>✓ Venda enviada ao GA4 em {new Date(editando.conversao_ga4_em).toLocaleString('pt-BR')}</div>}
+                  {editando.conversao_ga4_status && editando.conversao_ga4_status.startsWith('erro') && <div style={{ color: C.red }}>Falha ao enviar a venda ao GA4 ({editando.conversao_ga4_status})</div>}
+                </div>
+              )}
               <div style={{ gridColumn: '1/-1' }}>
                 <label style={S.lbl}>Observações</label>
                 <textarea style={{ ...S.inp, resize: 'vertical' }} rows={3} value={form.observacao || ''} onChange={e => setForm({...form, observacao: e.target.value})} placeholder="Notas, histórico, próximos passos..." />

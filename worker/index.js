@@ -229,7 +229,10 @@ var TABELAS = {
     "criado_em": "text",
     "gtm_container_id": "text",
     "ga4_measurement_id": "text",
-    "calendly_url": "text"
+    "calendly_url": "text",
+    "ga4_api_secret": "text",
+    "lead_form_token": "text",
+    "lead_form_origens": "text"
   },
   "crm_empresas_google_calendar": {
     "id": "text",
@@ -268,7 +271,24 @@ var TABELAS = {
     "proximo_followup": "text",
     "observacao": "text",
     "criado_em": "text",
-    "atualizado_em": "text"
+    "atualizado_em": "text",
+    "origem": "text",
+    "utm_source": "text",
+    "utm_medium": "text",
+    "utm_campaign": "text",
+    "utm_term": "text",
+    "utm_content": "text",
+    "gclid": "text",
+    "gbraid": "text",
+    "wbraid": "text",
+    "fbclid": "text",
+    "ga_client_id": "text",
+    "ga_session_id": "text",
+    "landing_page": "text",
+    "referrer": "text",
+    "primeiro_toque": "text",
+    "conversao_ga4_em": "text",
+    "conversao_ga4_status": "text"
   },
   "crm_tarefas": {
     "id": "text",
@@ -703,7 +723,7 @@ var SO_ADMIN = /* @__PURE__ */ new Set([
 ]);
 var POR_EMPRESA = /* @__PURE__ */ new Set(["crm_leads", "crm_eventos", "crm_tarefas", "crm_empresas_google_calendar"]);
 var OCULTAS = {
-  crm_empresas: ["senha"]
+  crm_empresas: ["senha", "ga4_api_secret"]
 };
 function acesso(tabela, op, user) {
   if (!TABELAS[tabela] || !user)
@@ -1660,6 +1680,108 @@ async function webhookCal(request, env) {
 }
 __name(webhookCal, "webhookCal");
 
+// worker/lib/atribuicao.js
+// Entrada pública de leads do site (com UTM / click IDs / client_id do GA4)
+// e envio da conversão "lead virou venda" ao GA4 pelo Measurement Protocol.
+var ETAPA_VENDA = "fechado";
+var CAMPOS_ATRIBUICAO = {
+  utm_source: 150, utm_medium: 150, utm_campaign: 250, utm_term: 250, utm_content: 250,
+  gclid: 300, gbraid: 300, wbraid: 300, fbclid: 300,
+  ga_client_id: 60, ga_session_id: 40, landing_page: 1000, referrer: 1000
+};
+async function empresaPorToken(env, token) {
+  if (!token || token.length < 16 || token.length > 100)
+    return null;
+  const e = await env.DB.prepare("SELECT id, lead_form_origens FROM crm_empresas WHERE lead_form_token = ?").bind(token).first();
+  if (!e || !await empresaAtiva(env, e.id))
+    return null;
+  return e;
+}
+__name(empresaPorToken, "empresaPorToken");
+function origemPermitida(request, empresa) {
+  const lista = (empresa.lead_form_origens || "").split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean);
+  if (!lista.length)
+    return true;
+  return lista.includes(request.headers.get("Origin") || "");
+}
+__name(origemPermitida, "origemPermitida");
+function corsLeads(request) {
+  const origem = request.headers.get("Origin");
+  if (!origem)
+    return {};
+  return { "Access-Control-Allow-Origin": origem, "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "86400", Vary: "Origin" };
+}
+__name(corsLeads, "corsLeads");
+async function leadPublico(request, env) {
+  const c = await request.json().catch(() => null);
+  if (!c || typeof c !== "object")
+    throw new ErroApi("Pedido inv\xE1lido", "PGRST100", 400);
+  // Honeypot: campo invisível no formulário; robôs preenchem, pessoas não.
+  if (c._hp)
+    return { ok: true };
+  const empresa = await empresaPorToken(env, String(c.token || ""));
+  if (!empresa)
+    throw new ErroApi("Formul\xE1rio n\xE3o autorizado", "42501", 403);
+  if (!origemPermitida(request, empresa))
+    throw new ErroApi("Origem n\xE3o autorizada", "42501", 403);
+  const t = /* @__PURE__ */ __name((v, n) => v == null || v === "" ? null : String(v).trim().slice(0, n) || null, "t");
+  const nome = t(c.nome, 120);
+  const email = t(c.email, 200);
+  const whatsapp = t(c.whatsapp || c.telefone, 30);
+  if (!nome || !email && !whatsapp)
+    throw new ErroApi("Informe nome e e-mail ou WhatsApp", "PGRST102", 400);
+  const a = c.atribuicao && typeof c.atribuicao === "object" ? c.atribuicao : {};
+  const cols = ["id", "empresa_id", "nome", "email", "whatsapp", "empresa", "cargo", "servico", "observacao", "etapa", "temperatura", "origem", "primeiro_toque"];
+  const primeiro = a.primeiro_toque && typeof a.primeiro_toque === "object" ? JSON.stringify(a.primeiro_toque).slice(0, 2e3) : null;
+  const vals = [crypto.randomUUID(), empresa.id, nome, email, whatsapp, t(c.empresa, 150), t(c.cargo, 100), t(c.servico, 150), t(c.mensagem || c.observacao, 2e3), "prospeccao", "morno", "site", primeiro];
+  for (const [campo, max] of Object.entries(CAMPOS_ATRIBUICAO)) {
+    cols.push(campo);
+    vals.push(t(a[campo], max));
+  }
+  await env.DB.prepare(`INSERT INTO crm_leads (${cols.map((x) => `"${x}"`).join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...vals).run();
+  return { ok: true };
+}
+__name(leadPublico, "leadPublico");
+async function enviarEventoGA4(env, empresa, lead) {
+  // GA4_MP_ENDPOINT permite apontar para /debug/mp/collect (validação) em testes.
+  const base = env.GA4_MP_ENDPOINT || "https://www.google-analytics.com/mp/collect";
+  const url = `${base}?measurement_id=${encodeURIComponent(empresa.ga4_measurement_id)}&api_secret=${encodeURIComponent(empresa.ga4_api_secret)}`;
+  const params = { currency: "BRL", value: Number(lead.valor) || 0, lead_id: lead.id };
+  if (lead.utm_source) params.lead_source = lead.utm_source;
+  const corpo = { client_id: lead.ga_client_id, events: [{ name: "close_convert_lead", params }] };
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+  return r.ok ? "ok" : `erro_http_${r.status}`;
+}
+__name(enviarEventoGA4, "enviarEventoGA4");
+// Varre os leads da empresa que viraram venda e ainda não foram enviados ao GA4.
+// O UPDATE ... RETURNING "reserva" os leads antes do envio, então duas chamadas simultâneas não duplicam a conversão.
+async function processarConversoes(env, empresaId) {
+  if (!empresaId)
+    return;
+  const empresa = await env.DB.prepare("SELECT ga4_measurement_id, ga4_api_secret FROM crm_empresas WHERE id = ?").bind(empresaId).first();
+  if (!empresa || !empresa.ga4_measurement_id || !empresa.ga4_api_secret)
+    return;
+  const agora = (/* @__PURE__ */ new Date()).toISOString();
+  const { results } = await env.DB.prepare(
+    "UPDATE crm_leads SET conversao_ga4_em = ?, conversao_ga4_status = 'enviando' WHERE empresa_id = ? AND etapa = ? AND conversao_ga4_em IS NULL AND ga_client_id IS NOT NULL RETURNING id, valor, ga_client_id, utm_source"
+  ).bind(agora, empresaId, ETAPA_VENDA).all();
+  for (const lead of results || []) {
+    let status;
+    try {
+      status = await enviarEventoGA4(env, empresa, lead);
+    } catch (e) {
+      status = "erro_rede";
+    }
+    if (status === "ok") {
+      await env.DB.prepare("UPDATE crm_leads SET conversao_ga4_status = 'ok' WHERE id = ?").bind(lead.id).run();
+    } else {
+      // Libera para nova tentativa na próxima alteração de lead.
+      await env.DB.prepare("UPDATE crm_leads SET conversao_ga4_em = NULL, conversao_ga4_status = ? WHERE id = ?").bind(status, lead.id).run();
+    }
+  }
+}
+__name(processarConversoes, "processarConversoes");
+
 // worker/index.js
 var MAX_CORPO = 1024 * 1024;
 
@@ -1748,7 +1870,7 @@ function corsPublico(request, env) {
   return {};
 }
 __name(corsPublico, "corsPublico");
-async function api(request, env, url) {
+async function api(request, env, url, ctx) {
   const rota = url.pathname;
   const metodo = request.method;
   if (rota === "/api/health" && metodo === "GET")
@@ -1761,6 +1883,22 @@ async function api(request, env, url) {
       return resposta({ error: { message: "M\xE9todo n\xE3o permitido" } }, 405);
     await lerCorpoLimitado(request);
     return resposta(await pedidoPublico(request, env), 200, cors);
+  }
+  if (rota === "/api/public/leads") {
+    const cors = corsLeads(request);
+    if (metodo === "OPTIONS")
+      return new Response(null, { status: 204, headers: cors });
+    if (metodo !== "POST")
+      return resposta({ error: { message: "M\xE9todo n\xE3o permitido" } }, 405, cors);
+    if (parseInt(request.headers.get("Content-Length") || "0", 10) > 32 * 1024)
+      return resposta({ data: null, error: { message: "Pedido grande demais" } }, 413, cors);
+    try {
+      return resposta({ data: await leadPublico(request, env), error: null }, 200, cors);
+    } catch (e) {
+      const r = erro(e);
+      for (const [k, v] of Object.entries(cors)) r.headers.set(k, v);
+      return r;
+    }
   }
   if (rota === "/api/webhooks/cal") {
     if (metodo !== "POST")
@@ -1801,7 +1939,11 @@ async function api(request, env, url) {
       const req = await request.json().catch(() => null);
       if (!req || typeof req !== "object")
         throw new ErroApi("Pedido inv\xE1lido", "PGRST100", 400);
-      return resposta({ data: await executar(env, user, req), error: null });
+      const data = await executar(env, user, req);
+      if (req.table === "crm_leads" && ["insert", "update", "upsert"].includes(req.op) && user.empresa_id && ctx) {
+        ctx.waitUntil(processarConversoes(env, user.empresa_id).catch((e) => console.error("ga4 conversao", e && e.stack || e)));
+      }
+      return resposta({ data, error: null });
     }
     default:
       return resposta({ data: null, error: { message: "Rota n\xE3o encontrada", code: "404" } }, 404);
@@ -1809,11 +1951,11 @@ async function api(request, env, url) {
 }
 __name(api, "api");
 var worker_default = {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
       try {
-        return await api(request, env, url);
+        return await api(request, env, url, ctx);
       } catch (e) {
         return erro(e);
       }
