@@ -13,7 +13,7 @@ export default function CRMAccessAdmin() {
   const [modalPix, setModalPix] = useState(null)
   const [modalAnalytics, setModalAnalytics] = useState(null)
   const [form, setForm] = useState({ nome: '', email: '', senha: '', plano: '1mes' })
-  const [formAnalytics, setFormAnalytics] = useState({ gtm_container_id: '', ga4_measurement_id: '', calendly_url: '' })
+  const [formAnalytics, setFormAnalytics] = useState({ gtm_container_id: '', ga4_measurement_id: '', calendly_url: '', ga4_api_secret: '', lead_form_token: '', lead_form_origens: '' })
   const [saving, setSaving] = useState(false)
 
   useEffect(() => { load() }, [])
@@ -100,6 +100,9 @@ export default function CRMAccessAdmin() {
       gtm_container_id: empresa.gtm_container_id || '',
       ga4_measurement_id: empresa.ga4_measurement_id || '',
       calendly_url: empresa.calendly_url || '',
+      ga4_api_secret: '',
+      lead_form_token: empresa.lead_form_token || '',
+      lead_form_origens: empresa.lead_form_origens || '',
     })
     setModalAnalytics(empresa)
   }
@@ -109,6 +112,10 @@ export default function CRMAccessAdmin() {
       gtm_container_id: formAnalytics.gtm_container_id.trim() || null,
       ga4_measurement_id: formAnalytics.ga4_measurement_id.trim() || null,
       calendly_url: formAnalytics.calendly_url.trim() || null,
+      lead_form_token: formAnalytics.lead_form_token.trim() || null,
+      lead_form_origens: formAnalytics.lead_form_origens.trim() || null,
+      // O segredo nunca volta do servidor; só é gravado quando um novo é digitado.
+      ...(formAnalytics.ga4_api_secret.trim() ? { ga4_api_secret: formAnalytics.ga4_api_secret.trim() } : {}),
     }).eq('id', modalAnalytics.id)
     if (error) { toast.error('Erro ao salvar integrações'); return }
     toast.success('Integrações atualizadas')
@@ -305,6 +312,30 @@ export default function CRMAccessAdmin() {
                 <label className="label">GA4 Measurement ID</label>
                 <input className="input" value={formAnalytics.ga4_measurement_id} onChange={e => setFormAnalytics({...formAnalytics, ga4_measurement_id: e.target.value})} placeholder="G-XXXXXXX" />
               </div>
+              <div>
+                <label className="label">GA4 API secret (Measurement Protocol)</label>
+                <input className="input" type="password" autoComplete="off" value={formAnalytics.ga4_api_secret} onChange={e => setFormAnalytics({...formAnalytics, ga4_api_secret: e.target.value})} placeholder="Deixe em branco para manter o atual" />
+                <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 4 }}>GA4 → Administrador → Fluxos de dados → (fluxo do site) → Chaves secretas da API do Measurement Protocol. Usado para enviar a venda ao GA4.</div>
+              </div>
+              <div>
+                <label className="label">Token do formulário do site</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input className="input" readOnly value={formAnalytics.lead_form_token} placeholder="Nenhum token gerado" />
+                  <button type="button" className="btn btn-ghost" onClick={() => setFormAnalytics({...formAnalytics, lead_form_token: crypto.randomUUID().replace(/-/g, '')})}>{formAnalytics.lead_form_token ? 'Trocar' : 'Gerar'}</button>
+                </div>
+              </div>
+              <div>
+                <label className="label">Domínios autorizados do formulário</label>
+                <input className="input" value={formAnalytics.lead_form_origens} onChange={e => setFormAnalytics({...formAnalytics, lead_form_origens: e.target.value})} placeholder="https://www.cliente.com.br, https://lp.cliente.com.br" />
+              </div>
+              {formAnalytics.lead_form_token && (
+                <div>
+                  <label className="label">Código para o site (antes de &lt;/body&gt;)</label>
+                  <textarea className="input" readOnly rows={3} style={{ fontFamily: 'monospace', fontSize: 11 }} onFocus={e => e.target.select()}
+                    value={`<script src="${location.origin}/flowcrm-tracking.js" data-token="${formAnalytics.lead_form_token}" defer></script>`} />
+                  <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 4 }}>Adicione o atributo data-flowcrm no &lt;form&gt; (campos: nome, email, whatsapp, empresa, mensagem).</div>
+                </div>
+              )}
               <div>
                 <label className="label">Link do Calendly</label>
                 <input className="input" value={formAnalytics.calendly_url} onChange={e => setFormAnalytics({...formAnalytics, calendly_url: e.target.value})} placeholder="https://calendly.com/empresa/30min" />
