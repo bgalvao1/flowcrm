@@ -451,7 +451,7 @@ export default function VisaoClienteEnxuta({ empresa, sair }) {
       </div>
       <div style={{ background: C.bg1, borderBottom: `1px solid ${C.border}`, padding: '0 20px', display: 'flex', gap: 2, overflowX: 'auto' }}>
         {NAV_ENXUTA.map(n => (
-          <button key={n.id} onClick={() => setAba(n.id)}
+          <button key={n.id} onClick={() => { setAba(n.id); carregar() }}
             style={{ background: 'none', border: 'none', borderBottom: aba === n.id ? `2px solid ${C.accent}` : '2px solid transparent', padding: '10px 16px', fontSize: 12, fontWeight: 600, color: aba === n.id ? C.accent : C.text3, cursor: 'pointer', whiteSpace: 'nowrap' }}>
             {n.label}
           </button>
