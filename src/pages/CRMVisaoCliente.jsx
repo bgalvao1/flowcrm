@@ -223,7 +223,10 @@ function Clientes({ leads }) {
 
   function exportarCsv() {
     const cab = ['Nome', 'WhatsApp', 'Origem', 'Etapa', 'Última conversa', 'Próximo passo', 'Data do retorno', 'Observações']
-    const linhas = leads.map(l => [l.nome, l.whatsapp, l.origem, etapaVisivel(l.etapa), formatarData(ultimaConversa(l)), l.proximo_passo, formatarData(l.proximo_followup), l.observacao]
+    const rotuloEtapa = (id) => ETAPAS_ENXUTAS.find(e => e.id === id)?.label || 'Novo'
+    // WhatsApp vai como texto (="...") para o Excel não converter em notação científica
+    const whatsappTexto = (v) => (v ? `="${String(v).replace(/\D/g, '')}"` : '')
+    const linhas = leads.map(l => [l.nome, whatsappTexto(l.whatsapp), l.origem, rotuloEtapa(etapaVisivel(l.etapa)), formatarData(ultimaConversa(l)), l.proximo_passo, formatarData(l.proximo_followup), l.observacao]
       .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'))
     const blob = new Blob(['\uFEFF' + [cab.join(';'), ...linhas].join('\n')], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
