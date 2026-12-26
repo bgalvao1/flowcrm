@@ -4,6 +4,7 @@ import { toast } from '../lib/toast.js'
 import { EsqueceuSenha, RedefinirSenha } from '../lib/passwordReset.jsx'
 import { initGTM, initGA4, trackEvent } from '../lib/analytics.js'
 import * as googleCal from '../lib/googleCalendarTenant.js'
+import VisaoClienteEnxuta, { Continuidade } from './CRMVisaoCliente.jsx'
 
 // ── Paleta Flow ───────────────────────────────────────────
 const C = {
@@ -105,7 +106,7 @@ function Login({ onLogin }) {
       setLoading(false); setErro('Esta conta não tem acesso ao portal empresarial.'); return
     }
     // 3) Carrega o cadastro da empresa (RLS: só a própria empresa; sem a coluna senha)
-    const { data, error } = await supabase.from('crm_empresas').select('id, nome, email, plano, valor, status, vencimento, gtm_container_id, ga4_measurement_id, calendly_url').eq('id', empresaId).single()
+    const { data, error } = await supabase.from('crm_empresas').select('id, nome, email, plano, valor, status, vencimento, status_acesso, preco_mensal, data_inicio, data_fim, gtm_container_id, ga4_measurement_id, calendly_url').eq('id', empresaId).single()
     setLoading(false)
     if (error || !data) {
       await supabase.auth.signOut({ scope: 'local' })
@@ -727,15 +728,19 @@ export default function CRMAccess() {
     // Restaura a sessão da empresa (persistida pelo Supabase Auth) para não exigir login de novo
     const { data: sess } = await supabase.auth.getSession()
     if (sess?.session) {
-      const { data } = await supabase.from('crm_empresas').select('id, nome, email, plano, valor, status, vencimento, gtm_container_id, ga4_measurement_id').eq('id', empresaId).single()
+      const { data } = await supabase.from('crm_empresas').select('id, nome, email, plano, valor, status, vencimento, status_acesso, preco_mensal, data_inicio, data_fim, gtm_container_id, ga4_measurement_id').eq('id', empresaId).single()
       if (data) { onLogin(data); setAba('agenda') }
     }
   }
 
   function onLogin(emp) {
+    // Cliente inativo: entra só na tela de continuidade (sem dados operacionais)
+    if (emp.status_acesso === 'inativo') { setEmpresa(emp); return }
+    // Visão enxuta (ativo_gratis / assinante): sem bloqueio por vencimento de plano
+    const enxuta = emp.status_acesso === 'ativo_gratis' || emp.status_acesso === 'assinante'
     // Verifica vencimento
     const venc = emp.vencimento ? new Date(emp.vencimento + 'T23:59:59') : null
-    if (emp.status === 'bloqueado' || (emp.plano !== 'ilimitado' && venc && venc < new Date())) {
+    if (emp.status === 'bloqueado' || (!enxuta && emp.plano !== 'ilimitado' && venc && venc < new Date())) {
       setEmpresa({ ...emp, status: 'bloqueado' })
     } else {
       setEmpresa(emp)
@@ -751,6 +756,8 @@ export default function CRMAccess() {
   }
 
   if (!empresa) return <Login onLogin={onLogin} />
+  if (empresa.status_acesso === 'inativo') return <Continuidade empresa={empresa} sair={sair} />
+  if (empresa.status_acesso === 'ativo_gratis' || empresa.status_acesso === 'assinante') return <VisaoClienteEnxuta empresa={empresa} sair={sair} />
   if (empresa.status === 'bloqueado') return <TelaBloqueada empresa={empresa} onLogout={sair} />
 
   const diasRestantes = empresa.vencimento

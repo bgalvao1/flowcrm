@@ -229,7 +229,11 @@ var TABELAS = {
     "criado_em": "text",
     "gtm_container_id": "text",
     "ga4_measurement_id": "text",
-    "calendly_url": "text"
+    "calendly_url": "text",
+    "status_acesso": "text",
+    "preco_mensal": "num",
+    "data_inicio": "text",
+    "data_fim": "text"
   },
   "crm_empresas_google_calendar": {
     "id": "text",
@@ -268,7 +272,9 @@ var TABELAS = {
     "proximo_followup": "text",
     "observacao": "text",
     "criado_em": "text",
-    "atualizado_em": "text"
+    "atualizado_em": "text",
+    "origem": "text",
+    "proximo_passo": "text"
   },
   "crm_tarefas": {
     "id": "text",
@@ -708,6 +714,10 @@ var OCULTAS = {
 function acesso(tabela, op, user) {
   if (!TABELAS[tabela] || !user)
     return null;
+  if (user.papel === "empresa" && user.status_acesso === "inativo") {
+    // Cliente inativo: só lê o próprio cadastro (para a tela de continuidade). Nenhum dado operacional.
+    return tabela === "crm_empresas" && op === "select" && user.empresa_id ? { coluna: "id", valor: user.empresa_id } : null;
+  }
   if (POR_EMPRESA.has(tabela)) {
     return user.empresa_id ? { coluna: "empresa_id", valor: user.empresa_id } : null;
   }
@@ -1191,11 +1201,14 @@ function usuarioPublico(u) {
 }
 __name(usuarioPublico, "usuarioPublico");
 async function empresaAtiva(env, empresaId) {
-  const e = await env.DB.prepare("SELECT status, plano, vencimento FROM crm_empresas WHERE id = ?").bind(empresaId).first();
+  const e = await env.DB.prepare("SELECT status, plano, vencimento, status_acesso FROM crm_empresas WHERE id = ?").bind(empresaId).first();
   if (!e)
     return false;
   if (e.status !== "ativo")
     return false;
+  // Visão cliente enxuta: ativo_gratis e assinante não têm vencimento de plano; inativo entra só para a tela de continuidade (ver acesso()).
+  if (e.status_acesso === "inativo" || e.status_acesso === "ativo_gratis" || e.status_acesso === "assinante")
+    return true;
   if (e.plano === "ilimitado" || !e.vencimento)
     return true;
   return e.vencimento >= hojeBR();
@@ -1221,6 +1234,10 @@ async function autenticar(request, env) {
   const u = await env.DB.prepare("SELECT id, email, papel, empresa_id, distribuidor_id FROM usuarios WHERE id = ?").bind(claims.sub).first();
   if (!u)
     throw new ErroApi("Usu\xE1rio n\xE3o encontrado", "JWT", 401);
+  if (u.papel === "empresa") {
+    const emp = await env.DB.prepare("SELECT status_acesso FROM crm_empresas WHERE id = ?").bind(u.empresa_id).first();
+    u.status_acesso = emp?.status_acesso || null;
+  }
   if (u.papel === "empresa" && !await empresaAtiva(env, u.empresa_id)) {
     throw new ErroApi("Acesso da empresa vencido ou bloqueado", "EMPRESA_INATIVA", 403);
   }
