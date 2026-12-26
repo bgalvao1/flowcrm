@@ -99,6 +99,12 @@ function Login({ onLogin }) {
     // 1) Autentica no Supabase Auth (a senha nunca mais é comparada no navegador)
     const { data: auth, error: authError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: senha })
     if (authError || !auth?.user) { setLoading(false); setErro('E-mail ou senha incorretos.'); return }
+    // Conta de administrador não entra no portal da empresa: o painel completo fica na página inicial
+    if (auth.user.app_metadata?.role === 'admin') {
+      setLoading(false)
+      setErro('Esta conta é de administrador. Para o painel completo, entre pela página inicial do FlowCRM.')
+      return
+    }
     // 2) A empresa vem do token (app_metadata.empresa_id), definido pelo administrador
     const empresaId = auth.user.app_metadata?.empresa_id
     if (!empresaId) {
