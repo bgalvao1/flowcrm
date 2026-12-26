@@ -1748,11 +1748,273 @@ function corsPublico(request, env) {
   return {};
 }
 __name(corsPublico, "corsPublico");
+// ---------- API de integração externa (servidor a servidor) ----------
+// Rotas: GET /api/health, GET|POST /api/deals, GET|PATCH /api/deals/:id,
+// POST /api/deals/:id/notes, GET /api/clients. Qualquer outro método nessas rotas → 405.
+// Autenticação: Authorization: Bearer <FLOWCRM_API_KEY> (segredo do Worker). Sem segredo → 503.
+// A chave vale só para estas rotas; as rotas de login e do app continuam como estavam.
+const API_ETAPAS = ["prospeccao", "qualificacao", "proposta", "fechado", "perdido"];
+const API_CAMPOS_CRIAR = ["nome", "empresa", "segmento", "etapa", "valor", "porta1", "porta2", "porta3", "proximo_passo", "data_followup"];
+const API_CAMPOS_ATUALIZAR = ["etapa", "valor", "segmento", "porta1", "porta2", "porta3", "proximo_passo", "data_followup", "nome", "empresa"];
+const API_COLUNAS_DEAL = ["id", "nome", "empresa", "segmento", "etapa", "valor", "porta1", "porta2", "porta3", "proximo_passo", "data_followup", "criado_em", "atualizado_em"];
+const API_LIMITE_LISTA = 500;
+const API_LIMITE_NOTA = 2000;
+const API_LIMITE_TEXTO = { nome: 200, empresa: 200, segmento: 200, porta1: 2000, porta2: 2000, porta3: 2000, proximo_passo: 500 };
+
+function apiResp(dados, status = 200) {
+  return new Response(JSON.stringify(dados), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+__name(apiResp, "apiResp");
+function apiErro(status, error, details) {
+  return apiResp(details ? { error, details } : { error }, status);
+}
+__name(apiErro, "apiErro");
+async function apiSituacaoChave(request, env) {
+  const esperada = env.FLOWCRM_API_KEY;
+  if (!esperada) return "indisponivel";
+  const m = /^Bearer\s+(\S+)$/i.exec(request.headers.get("Authorization") || "");
+  if (!m) return "invalida";
+  // Compara SHA-256 dos dois lados: tamanho fixo e comparação em tempo constante.
+  const ok = iguais(await sha256Hex(m[1]), await sha256Hex(esperada));
+  return ok ? "ok" : "invalida";
+}
+__name(apiSituacaoChave, "apiSituacaoChave");
+async function apiLerObjeto(request) {
+  const texto = await request.text();
+  if (texto.length > MAX_CORPO) return { erro: apiErro(413, "payload_too_large") };
+  let corpo;
+  try {
+    corpo = JSON.parse(texto);
+  } catch {
+    return { erro: apiErro(400, "validation", [{ campo: "corpo", motivo: "JSON inválido" }]) };
+  }
+  if (!corpo || typeof corpo !== "object" || Array.isArray(corpo))
+    return { erro: apiErro(400, "validation", [{ campo: "corpo", motivo: "deve ser um objeto JSON" }]) };
+  return { corpo };
+}
+__name(apiLerObjeto, "apiLerObjeto");
+function apiCamposExtras(corpo, permitidos, erros) {
+  for (const k of Object.keys(corpo))
+    if (!permitidos.includes(k)) erros.push({ campo: k, motivo: "campo não permitido" });
+}
+__name(apiCamposExtras, "apiCamposExtras");
+function apiTexto(campo, valor, erros) {
+  const obrigatorio = campo === "nome" || campo === "empresa";
+  if (valor === undefined || valor === null) {
+    if (obrigatorio) erros.push({ campo, motivo: "obrigatório" });
+    return null;
+  }
+  if (typeof valor !== "string") {
+    erros.push({ campo, motivo: "deve ser texto" });
+    return null;
+  }
+  const t = valor.trim();
+  if (!t) {
+    if (obrigatorio) erros.push({ campo, motivo: "obrigatório" });
+    return null;
+  }
+  if (t.length > API_LIMITE_TEXTO[campo]) {
+    erros.push({ campo, motivo: `máximo de ${API_LIMITE_TEXTO[campo]} caracteres` });
+    return null;
+  }
+  return t;
+}
+__name(apiTexto, "apiTexto");
+function apiEtapa(valor, erros) {
+  if (typeof valor !== "string" || !API_ETAPAS.includes(valor)) {
+    erros.push({ campo: "etapa", motivo: `use um de: ${API_ETAPAS.join(", ")}` });
+    return null;
+  }
+  return valor;
+}
+__name(apiEtapa, "apiEtapa");
+function apiValor(valor, erros) {
+  if (typeof valor !== "number" || !Number.isFinite(valor) || valor < 0) {
+    erros.push({ campo: "valor", motivo: "deve ser número maior ou igual a zero" });
+    return null;
+  }
+  return valor;
+}
+__name(apiValor, "apiValor");
+function apiData(valor, erros) {
+  const valida = typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor) && !Number.isNaN(Date.parse(valor + "T00:00:00Z")) && new Date(valor + "T00:00:00Z").toISOString().slice(0, 10) === valor;
+  if (valor === null) return null;
+  if (!valida) {
+    erros.push({ campo: "data_followup", motivo: "use data ISO AAAA-MM-DD ou null" });
+    return null;
+  }
+  return valor;
+}
+__name(apiData, "apiData");
+function apiDeal(linha) {
+  const out = {};
+  for (const c of API_COLUNAS_DEAL) out[c] = linha[c] === void 0 ? null : linha[c];
+  out.valor = linha.valor == null ? 0 : Number(linha.valor);
+  return out;
+}
+__name(apiDeal, "apiDeal");
+async function apiBuscarDeal(env, id) {
+  return env.DB.prepare(`SELECT ${API_COLUNAS_DEAL.join(", ")} FROM deals WHERE id = ?`).bind(id).first();
+}
+__name(apiBuscarDeal, "apiBuscarDeal");
+async function apiListarDeals(url, env) {
+  const etapa = url.searchParams.get("etapa");
+  if (etapa !== null && !API_ETAPAS.includes(etapa))
+    return apiErro(400, "validation", [{ campo: "etapa", motivo: `use um de: ${API_ETAPAS.join(", ")}` }]);
+  const params = [];
+  let sql = `SELECT ${API_COLUNAS_DEAL.join(", ")} FROM deals`;
+  if (etapa !== null) {
+    sql += " WHERE etapa = ?";
+    params.push(etapa);
+  }
+  sql += " ORDER BY criado_em DESC LIMIT ?";
+  params.push(API_LIMITE_LISTA);
+  const { results } = await env.DB.prepare(sql).bind(...params).all();
+  return apiResp(results.map(apiDeal));
+}
+__name(apiListarDeals, "apiListarDeals");
+async function apiCriarDeal(request, env) {
+  const lido = await apiLerObjeto(request);
+  if (lido.erro) return lido.erro;
+  const c = lido.corpo;
+  const erros = [];
+  apiCamposExtras(c, API_CAMPOS_CRIAR, erros);
+  const d = {
+    nome: apiTexto("nome", c.nome, erros),
+    empresa: apiTexto("empresa", c.empresa, erros),
+    segmento: apiTexto("segmento", c.segmento, erros),
+    etapa: c.etapa === void 0 ? "prospeccao" : apiEtapa(c.etapa, erros),
+    valor: c.valor === void 0 ? 0 : apiValor(c.valor, erros),
+    porta1: apiTexto("porta1", c.porta1, erros),
+    porta2: apiTexto("porta2", c.porta2, erros),
+    porta3: apiTexto("porta3", c.porta3, erros),
+    proximo_passo: apiTexto("proximo_passo", c.proximo_passo, erros),
+    data_followup: c.data_followup === void 0 ? null : apiData(c.data_followup, erros)
+  };
+  if (erros.length) return apiErro(400, "validation", erros);
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await env.DB.prepare(
+    "INSERT INTO deals (id, nome, empresa, segmento, etapa, valor, porta1, porta2, porta3, proximo_passo, data_followup, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+  ).bind(id, d.nome, d.empresa, d.segmento, d.etapa, d.valor, d.porta1, d.porta2, d.porta3, d.proximo_passo, d.data_followup, agora, agora).run();
+  return apiResp(apiDeal(await apiBuscarDeal(env, id)), 201);
+}
+__name(apiCriarDeal, "apiCriarDeal");
+async function apiAtualizarDeal(request, env, id) {
+  const lido = await apiLerObjeto(request);
+  if (lido.erro) return lido.erro;
+  const c = lido.corpo;
+  const chaves = Object.keys(c);
+  const erros = [];
+  apiCamposExtras(c, API_CAMPOS_ATUALIZAR, erros);
+  if (!chaves.length) erros.push({ campo: "corpo", motivo: "informe ao menos um campo" });
+  const sets = [];
+  const params = [];
+  for (const k of chaves) {
+    if (!API_CAMPOS_ATUALIZAR.includes(k)) continue;
+    let valor;
+    if (k === "etapa") valor = apiEtapa(c[k], erros);
+    else if (k === "valor") valor = apiValor(c[k], erros);
+    else if (k === "data_followup") valor = apiData(c[k], erros);
+    else valor = apiTexto(k, c[k], erros);
+    sets.push(`${k} = ?`);
+    params.push(valor);
+  }
+  if (erros.length) return apiErro(400, "validation", erros);
+  if (!(await apiBuscarDeal(env, id))) return apiErro(404, "not_found");
+  sets.push("atualizado_em = ?");
+  params.push(new Date().toISOString(), id);
+  await env.DB.prepare(`UPDATE deals SET ${sets.join(", ")} WHERE id = ?`).bind(...params).run();
+  return apiResp(apiDeal(await apiBuscarDeal(env, id)));
+}
+__name(apiAtualizarDeal, "apiAtualizarDeal");
+async function apiNovaNota(request, env, id) {
+  const lido = await apiLerObjeto(request);
+  if (lido.erro) return lido.erro;
+  const c = lido.corpo;
+  const erros = [];
+  apiCamposExtras(c, ["texto"], erros);
+  let texto = null;
+  if (c.texto === void 0 || c.texto === null) erros.push({ campo: "texto", motivo: "obrigatório" });
+  else if (typeof c.texto !== "string") erros.push({ campo: "texto", motivo: "deve ser texto" });
+  else {
+    texto = c.texto.trim();
+    if (!texto) erros.push({ campo: "texto", motivo: "obrigatório" });
+    else if (texto.length > API_LIMITE_NOTA) erros.push({ campo: "texto", motivo: `máximo de ${API_LIMITE_NOTA} caracteres` });
+  }
+  if (erros.length) return apiErro(400, "validation", erros);
+  if (!(await env.DB.prepare("SELECT id FROM deals WHERE id = ?").bind(id).first())) return apiErro(404, "not_found");
+  const notaId = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO deal_notas (id, deal_id, texto, criado_em) VALUES (?,?,?,?)").bind(notaId, id, texto, agora).run();
+  return apiResp({ id: notaId, deal_id: id, texto, criado_em: agora }, 201);
+}
+__name(apiNovaNota, "apiNovaNota");
+async function apiListarClientes(env) {
+  const { results } = await env.DB.prepare("SELECT id, nome, empresa, segmento FROM clientes ORDER BY nome LIMIT ?").bind(API_LIMITE_LISTA).all();
+  return apiResp(results.map((r) => ({ id: r.id, nome: r.nome, empresa: r.empresa, segmento: r.segmento })));
+}
+__name(apiListarClientes, "apiListarClientes");
+async function apiExterna(request, env, url) {
+  const caminho = url.pathname;
+  if (caminho === "/api/health") {
+    if (request.method !== "GET") return apiErro(405, "method_not_allowed");
+    return apiResp({ ok: true, service: "flowcrm-api" });
+  }
+  const m = /^\/api\/(deals|clients)(?:\/([^/]+)(?:\/(notes))?)?$/.exec(caminho);
+  if (!m) return null;
+  const [, recurso, idBruto, sub] = m;
+  const situacao = await apiSituacaoChave(request, env);
+  if (situacao === "indisponivel") return apiErro(503, "api_unavailable");
+  if (situacao !== "ok") return apiErro(401, "unauthorized");
+  let id = null;
+  if (idBruto !== void 0) {
+    try {
+      id = decodeURIComponent(idBruto);
+    } catch {
+      return apiErro(404, "not_found");
+    }
+  }
+  const metodo = request.method;
+  try {
+    if (recurso === "clients") {
+      if (id !== null || sub) return apiErro(404, "not_found");
+      return metodo === "GET" ? await apiListarClientes(env) : apiErro(405, "method_not_allowed");
+    }
+    if (sub === void 0) {
+      if (id === null) {
+        if (metodo === "GET") return await apiListarDeals(url, env);
+        if (metodo === "POST") return await apiCriarDeal(request, env);
+      } else {
+        if (metodo === "GET") {
+          const linha = await apiBuscarDeal(env, id);
+          return linha ? apiResp(apiDeal(linha)) : apiErro(404, "not_found");
+        }
+        if (metodo === "PATCH") return await apiAtualizarDeal(request, env, id);
+      }
+    } else if (metodo === "POST") {
+      return await apiNovaNota(request, env, id);
+    }
+    return apiErro(405, "method_not_allowed");
+  } catch (e) {
+    // Sem detalhes da falha na resposta e sem chave/cabeçalho no log.
+    console.error("erro na API externa", e && e.message);
+    return apiErro(500, "internal_error");
+  }
+}
+__name(apiExterna, "apiExterna");
 async function api(request, env, url) {
+  const externa = await apiExterna(request, env, url);
+  if (externa) return externa;
   const rota = url.pathname;
   const metodo = request.method;
-  if (rota === "/api/health" && metodo === "GET")
-    return resposta({ ok: true, tabelas: Object.keys(TABELAS).length });
   if (rota === "/api/public/livraria-pedidos") {
     const cors = corsPublico(request, env);
     if (metodo === "OPTIONS")
